@@ -70,7 +70,7 @@
         </div>
       </div>
 
-      <!-- Filter Tabs (4 Menus) & Search -->
+      <!-- Filter Tabs & Search -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-3 border-t border-slate-100">
         <nav class="flex flex-wrap gap-1.5" id="filterTabs">
           <button data-filter="all" onclick="setFilter('all')" class="filter-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-slate-900 text-white">
@@ -79,11 +79,23 @@
           <button data-filter="pending_call" onclick="setFilter('pending_call')" class="filter-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-600 hover:bg-slate-200">
             รอโทร <span id="count-pending_call" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800">0</span>
           </button>
+          <button data-filter="waiting_plan" onclick="setFilter('waiting_plan')" class="filter-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-600 hover:bg-slate-200">
+            รอส่งแบบ <span id="count-waiting_plan" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-yellow-100 text-yellow-800">0</span>
+          </button>
+          <button data-filter="plan_sent" onclick="setFilter('plan_sent')" class="filter-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-600 hover:bg-slate-200">
+            ส่งแบบแล้ว <span id="count-plan_sent" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-blue-100 text-blue-800">0</span>
+          </button>
           <button data-filter="appointed" onclick="setFilter('appointed')" class="filter-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-600 hover:bg-slate-200">
             นัดหมายแล้ว <span id="count-appointed" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-purple-100 text-purple-800">0</span>
           </button>
-          <button data-filter="followup" onclick="setFilter('followup')" class="filter-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-600 hover:bg-slate-200">
-            ติดตาม <span id="count-followup" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-amber-100 text-amber-800">0</span>
+          <button data-filter="call_after_plan" onclick="setFilter('call_after_plan')" class="filter-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-600 hover:bg-slate-200">
+            โทรหลังส่งแบบ <span id="count-call_after_plan" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-cyan-100 text-cyan-800">0</span>
+          </button>
+          <button data-filter="call_after_appt" onclick="setFilter('call_after_appt')" class="filter-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-600 hover:bg-slate-200">
+            โทรหลังนัดหมาย <span id="count-call_after_appt" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-indigo-100 text-indigo-800">0</span>
+          </button>
+          <button data-filter="distant_followup" onclick="setFilter('distant_followup')" class="filter-btn px-3.5 py-1.5 rounded-lg text-sm font-medium transition bg-slate-100 text-slate-600 hover:bg-slate-200">
+            ติดตามห่างๆ <span id="count-distant_followup" class="ml-1 px-1.5 py-0.5 text-xs rounded-full bg-slate-200 text-slate-800">0</span>
           </button>
         </nav>
 
@@ -278,7 +290,16 @@ Company: บริษัท ตัวอย่าง จำกัด
     const DEFAULT_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbx4ddZTBAv-tpACMilYp10bIwTollc3XpghSJHHyHNA6ILwpDe6knmbXpad5qvh7bBNmA/exec";
 
     const STORAGE_KEY_URL = "lead_dashboard_gas_url_v1";
-    const STORAGE_KEY_LOCAL_DATA = "lead_dashboard_local_data_v3";
+    const STORAGE_KEY_LOCAL_DATA = "lead_dashboard_local_data_v4";
+
+    const PROGRESS_STAGES = [
+      { key: "waiting_plan", label: "รอส่งแบบ", activeClass: "bg-yellow-500 text-white border-yellow-600" },
+      { key: "plan_sent", label: "ส่งแบบแล้ว", activeClass: "bg-blue-600 text-white border-blue-700" },
+      { key: "appointed", label: "นัดหมายแล้ว", activeClass: "bg-purple-600 text-white border-purple-700" },
+      { key: "call_after_plan", label: "โทรหลังส่งแบบ", activeClass: "bg-cyan-600 text-white border-cyan-700" },
+      { key: "call_after_appt", label: "โทรหลังนัดหมาย", activeClass: "bg-indigo-600 text-white border-indigo-700" },
+      { key: "distant_followup", label: "ติดตามห่างๆ", activeClass: "bg-slate-700 text-white border-slate-800" }
+    ];
 
     let leads = [];
     let currentFilter = "all";
@@ -328,6 +349,33 @@ Company: บริษัท ตัวอย่าง จำกัด
         el.textContent = formatCurrency(gap);
         el.className = "text-sm font-bold " + (gap >= 0 ? "text-emerald-700" : "text-rose-600");
       }
+    }
+
+    // =========================================================================
+    // Helper: ตรวจสอบว่ามีการอัปเดตสถานะใดๆ หรือยัง
+    // หากยังไม่มีการอัปเดตสถานะใดๆ เลย จะถือว่ายัง "รอโทร" (not yet contacted/updated)
+    // =========================================================================
+    function normalizeStage(lead) {
+      if (lead.stageStatus) return lead.stageStatus;
+      if (lead.appointed) return "appointed";
+      if (lead.emailed) return "plan_sent";
+      if (lead.followup) return "distant_followup";
+      return "none";
+    }
+
+    function normalizeClosing(lead) {
+      if (lead.closingStatus === "closed_won" || lead.closingStatus === "not_interested") {
+        return lead.closingStatus;
+      }
+      if (lead.interestStatus === "not_interested") return "not_interested";
+      return "none";
+    }
+
+    function hasAnyStatusUpdate(lead) {
+      const stage = normalizeStage(lead);
+      const closing = normalizeClosing(lead);
+      const hasNote = Boolean(lead.notes && String(lead.notes).trim() !== "");
+      return stage !== "none" || closing !== "none" || hasNote;
     }
 
     // =========================================================================
@@ -433,30 +481,52 @@ Company: บริษัท ตัวอย่าง จำกัด
     // =========================================================================
     // 3. การอัปเดตสถานะบนการ์ดลูกค้า
     // =========================================================================
-    async function toggleField(id, field) {
+    async function setStageStatus(id, stageKey) {
       const lead = leads.find(l => l.id === id);
       if (!lead) return;
-      const updated = { ...lead, [field]: !lead[field] };
+
+      const currentStage = normalizeStage(lead);
+      const nextStage = currentStage === stageKey ? "none" : stageKey;
+
+      const updated = {
+        ...lead,
+        stageStatus: nextStage,
+        called: nextStage !== "none" || normalizeClosing(lead) !== "none" || Boolean(lead.notes && lead.notes.trim()),
+        appointed: nextStage === "appointed",
+        emailed: nextStage === "plan_sent",
+        followup: nextStage === "distant_followup"
+      };
+
       Object.assign(lead, updated);
       renderLeads();
       try {
         await upsertLeadToBackend(updated);
-        showToast("บันทึกสถานะแล้ว");
+        showToast("อัปเดตสถานะแล้ว");
       } catch (err) {
         showToast("บันทึกไม่สำเร็จ: " + err.message);
         fetchLeads();
       }
     }
 
-    async function setInterestStatus(id, status) {
+    async function setClosingStatus(id, closingKey) {
       const lead = leads.find(l => l.id === id);
       if (!lead) return;
-      const updated = { ...lead, interestStatus: status };
+
+      const currentClosing = normalizeClosing(lead);
+      const nextClosing = currentClosing === closingKey ? "none" : closingKey;
+
+      const updated = {
+        ...lead,
+        closingStatus: nextClosing,
+        interestStatus: nextClosing === "not_interested" ? "not_interested" : "pending",
+        called: nextClosing !== "none" || normalizeStage(lead) !== "none" || Boolean(lead.notes && lead.notes.trim())
+      };
+
       Object.assign(lead, updated);
       renderLeads();
       try {
         await upsertLeadToBackend(updated);
-        showToast("อัปเดตสถานะความสนใจแล้ว");
+        showToast("อัปเดตสถานะปิดจ๊อบแล้ว");
       } catch (err) {
         showToast("บันทึกไม่สำเร็จ: " + err.message);
         fetchLeads();
@@ -470,8 +540,13 @@ Company: บริษัท ตัวอย่าง จำกัด
       const newNote = textarea.value;
       if (lead.notes === newNote) return;
 
-      const updated = { ...lead, notes: newNote };
+      const updated = {
+        ...lead,
+        notes: newNote,
+        called: Boolean(newNote.trim()) || normalizeStage(lead) !== "none" || normalizeClosing(lead) !== "none"
+      };
       Object.assign(lead, updated);
+      renderLeads();
       try {
         await upsertLeadToBackend(updated);
         showToast("บันทึกข้อความเพิ่มเติมแล้ว");
@@ -484,7 +559,9 @@ Company: บริษัท ตัวอย่าง จำกัด
     // 4. Smart Parser แยกข้อความที่ลูกค้าทักเข้ามาอัตโนมัติ
     // =========================================================================
     function parseRawText(text) {
-      const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+      const lines = text.split(/
+?
+/).map(l => l.trim()).filter(Boolean);
       const interests = [];
       let role = "";
       let preferredContact = "";
@@ -600,6 +677,8 @@ Company: บริษัท ตัวอย่าง จำกัด
         revenue: revenueVal,
         expense: expenseVal,
         financialGap: financialGap,
+        stageStatus: "none",
+        closingStatus: "none",
         called: false,
         emailed: false,
         interestStatus: "pending",
@@ -622,12 +701,8 @@ Company: บริษัท ตัวอย่าง จำกัด
     }
 
     // =========================================================================
-    // 5. การแสดงผลและการกรองข้อมูล (4 Filters: ทั้งหมด / รอโทร / นัดหมายแล้ว / ติดตาม)
+    // 5. การแสดงผลและการกรองข้อมูล
     // =========================================================================
-    function isFollowupLead(lead) {
-      return Boolean(lead.followup);
-    }
-
     function setFilter(filter) {
       currentFilter = filter;
       document.querySelectorAll(".filter-btn").forEach(btn => {
@@ -642,16 +717,24 @@ Company: บริษัท ตัวอย่าง จำกัด
 
     function renderLeads() {
       document.getElementById("count-all").textContent = leads.length;
-      document.getElementById("count-pending_call").textContent = leads.filter(l => !l.called).length;
-      document.getElementById("count-appointed").textContent = leads.filter(l => Boolean(l.appointed)).length;
-      document.getElementById("count-followup").textContent = leads.filter(l => isFollowupLead(l)).length;
+      document.getElementById("count-pending_call").textContent = leads.filter(l => !hasAnyStatusUpdate(l)).length;
+      document.getElementById("count-waiting_plan").textContent = leads.filter(l => normalizeStage(l) === "waiting_plan").length;
+      document.getElementById("count-plan_sent").textContent = leads.filter(l => normalizeStage(l) === "plan_sent").length;
+      document.getElementById("count-appointed").textContent = leads.filter(l => normalizeStage(l) === "appointed").length;
+      document.getElementById("count-call_after_plan").textContent = leads.filter(l => normalizeStage(l) === "call_after_plan").length;
+      document.getElementById("count-call_after_appt").textContent = leads.filter(l => normalizeStage(l) === "call_after_appt").length;
+      document.getElementById("count-distant_followup").textContent = leads.filter(l => normalizeStage(l) === "distant_followup").length;
 
       const query = document.getElementById("searchInput").value.trim().toLowerCase();
 
       const filtered = leads.filter(lead => {
-        if (currentFilter === "pending_call" && lead.called) return false;
-        if (currentFilter === "appointed" && !lead.appointed) return false;
-        if (currentFilter === "followup" && !isFollowupLead(lead)) return false;
+        if (currentFilter === "pending_call" && hasAnyStatusUpdate(lead)) return false;
+        if (currentFilter === "waiting_plan" && normalizeStage(lead) !== "waiting_plan") return false;
+        if (currentFilter === "plan_sent" && normalizeStage(lead) !== "plan_sent") return false;
+        if (currentFilter === "appointed" && normalizeStage(lead) !== "appointed") return false;
+        if (currentFilter === "call_after_plan" && normalizeStage(lead) !== "call_after_plan") return false;
+        if (currentFilter === "call_after_appt" && normalizeStage(lead) !== "call_after_appt") return false;
+        if (currentFilter === "distant_followup" && normalizeStage(lead) !== "distant_followup") return false;
 
         if (query) {
           const hay = [
@@ -660,8 +743,7 @@ Company: บริษัท ตัวอย่าง จำกัด
             lead.phone,
             lead.email,
             lead.role,
-            lead.notes,
-            ...(lead.interests || [])
+            lead.notes
           ].join(" ").toLowerCase();
           if (!hay.includes(query)) return false;
         }
@@ -686,14 +768,8 @@ Company: บริษัท ตัวอย่าง จำกัด
         ? new Date(lead.createdAt).toLocaleDateString("th-TH", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit" })
         : "";
 
-      const interestsHtml = (lead.interests && lead.interests.length > 0)
-        ? lead.interests.map(i => `<span class="px-2.5 py-0.5 rounded-md text-xs font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">${escapeHtml(i)}</span>`).join("")
-        : `<span class="text-xs text-slate-400">-</span>`;
-
-      const statusBtnClass = (val, activeClasses) =>
-        lead.interestStatus === val
-          ? activeClasses + " font-semibold shadow-sm"
-          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50";
+      const activeStage = normalizeStage(lead);
+      const activeClosing = normalizeClosing(lead);
 
       const gapVal = (lead.financialGap !== undefined && lead.financialGap !== null && lead.financialGap !== "")
         ? parseNumber(lead.financialGap)
@@ -701,6 +777,22 @@ Company: บริษัท ตัวอย่าง จำกัด
 
       const revNum = parseNumber(lead.revenue);
       const expNum = parseNumber(lead.expense);
+
+      const stageButtonsHtml = PROGRESS_STAGES.map(st => {
+        const isSelected = activeStage === st.key;
+        const cls = isSelected
+          ? st.activeClass + " font-semibold shadow-sm"
+          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50";
+        return `<button type="button" onclick="setStageStatus('${lead.id}', '${st.key}')" class="px-2.5 py-1.5 rounded-xl border text-xs transition ${cls}">${st.label}</button>`;
+      }).join("");
+
+      const notInterestedCls = activeClosing === "not_interested"
+        ? "bg-rose-600 text-white border-rose-700 font-semibold shadow-sm"
+        : "bg-white text-rose-700 border-rose-200 hover:bg-rose-50";
+
+      const closedWonCls = activeClosing === "closed_won"
+        ? "bg-emerald-600 text-white border-emerald-700 font-semibold shadow-sm"
+        : "bg-white text-emerald-700 border-emerald-200 hover:bg-emerald-50";
 
       return `
         <div class="bg-white rounded-2xl border border-slate-200 shadow-sm hover:shadow-md transition p-5 flex flex-col justify-between gap-4">
@@ -760,46 +852,24 @@ Company: บริษัท ตัวอย่าง จำกัด
                 <span class="font-bold ${gapVal === null ? 'text-slate-400' : (gapVal >= 0 ? 'text-emerald-700' : 'text-rose-600')}">${gapVal !== null ? gapVal.toLocaleString("th-TH", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "-"}</span>
               </div>
             </div>
-
-            <!-- Interests Tags -->
-            <div class="mt-3">
-              <div class="text-xs font-medium text-slate-500 mb-1.5">หัวข้อที่สนใจวางแผน:</div>
-              <div class="flex flex-wrap gap-1.5">${interestsHtml}</div>
-            </div>
           </div>
 
           <!-- Tracking Controls -->
           <div class="pt-3 border-t border-slate-100 space-y-3">
-            <!-- Checkboxes: โทรแล้ว | ส่งอีเมล์แล้ว | นัดหมายแล้ว | ติดตาม -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <label class="flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl border text-xs font-medium cursor-pointer select-none transition ${lead.called ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">
-                <input type="checkbox" ${lead.called ? "checked" : ""} onchange="toggleField('${lead.id}', 'called')" class="rounded text-emerald-600 focus:ring-emerald-500" />
-                <span>โทรแล้ว</span>
-              </label>
-
-              <label class="flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl border text-xs font-medium cursor-pointer select-none transition ${lead.emailed ? 'bg-blue-50 border-blue-300 text-blue-800' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">
-                <input type="checkbox" ${lead.emailed ? "checked" : ""} onchange="toggleField('${lead.id}', 'emailed')" class="rounded text-blue-600 focus:ring-blue-500" />
-                <span>ส่งอีเมล์แล้ว</span>
-              </label>
-
-              <label class="flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl border text-xs font-medium cursor-pointer select-none transition ${lead.appointed ? 'bg-purple-50 border-purple-300 text-purple-800' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">
-                <input type="checkbox" ${lead.appointed ? "checked" : ""} onchange="toggleField('${lead.id}', 'appointed')" class="rounded text-purple-600 focus:ring-purple-500" />
-                <span>นัดหมายแล้ว</span>
-              </label>
-
-              <label class="flex items-center justify-center gap-1.5 px-2 py-2 rounded-xl border text-xs font-medium cursor-pointer select-none transition ${lead.followup ? 'bg-amber-50 border-amber-300 text-amber-800' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50'}">
-                <input type="checkbox" ${lead.followup ? "checked" : ""} onchange="toggleField('${lead.id}', 'followup')" class="rounded text-amber-600 focus:ring-amber-500" />
-                <span>ติดตาม</span>
-              </label>
+            <!-- สถานะการติดตาม -->
+            <div>
+              <div class="text-xs font-medium text-slate-500 mb-1.5">อัปเดตสถานะการติดตาม:</div>
+              <div class="flex flex-wrap gap-1.5">
+                ${stageButtonsHtml}
+              </div>
             </div>
 
-            <!-- สนใจ / ไม่สนใจ -->
-            <div class="flex items-center justify-between gap-2">
-              <span class="text-xs font-medium text-slate-500">ผลการติดตาม:</span>
-              <div class="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
-                <button type="button" onclick="setInterestStatus('${lead.id}', 'pending')" class="px-2.5 py-1 text-xs rounded-md border border-transparent transition ${statusBtnClass('pending', 'bg-white text-slate-800 border-slate-200')}">รอประเมิน</button>
-                <button type="button" onclick="setInterestStatus('${lead.id}', 'interested')" class="px-2.5 py-1 text-xs rounded-md border border-transparent transition ${statusBtnClass('interested', 'bg-emerald-600 text-white')}">สนใจ</button>
-                <button type="button" onclick="setInterestStatus('${lead.id}', 'not_interested')" class="px-2.5 py-1 text-xs rounded-md border border-transparent transition ${statusBtnClass('not_interested', 'bg-rose-600 text-white')}">ไม่สนใจ</button>
+            <!-- ปุ่มปิดจ๊อบ: ไม่สนใจ / ปิดการขาย -->
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <span class="text-xs font-medium text-slate-500">ปิดจ๊อบ:</span>
+              <div class="flex items-center gap-2">
+                <button type="button" onclick="setClosingStatus('${lead.id}', 'not_interested')" class="px-3 py-1.5 rounded-xl border text-xs transition ${notInterestedCls}">ไม่สนใจ</button>
+                <button type="button" onclick="setClosingStatus('${lead.id}', 'closed_won')" class="px-3 py-1.5 rounded-xl border text-xs transition ${closedWonCls}">ปิดการขาย</button>
               </div>
             </div>
 
@@ -957,6 +1027,8 @@ Company: บริษัท เทิดสุขบดี เทรดดิ้
           revenue: rev,
           expense: exp,
           financialGap: calculateFinancialGap(rev, exp),
+          stageStatus: "none",
+          closingStatus: "none",
           called: false,
           emailed: false,
           interestStatus: "pending",
